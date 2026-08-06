@@ -2,7 +2,14 @@
 // Session
 // ================================
 
-const sessionId = crypto.randomUUID();
+const sessionId =
+    sessionStorage.getItem("session_id");
+
+if(!sessionId){
+
+    window.location="/login";
+
+}
 
 console.log("Tracker Loaded");
 

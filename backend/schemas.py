@@ -11,3 +11,16 @@ class Event(BaseModel):
     value: str | None = None
 
     timestamp: float
+
+class Register(BaseModel):
+
+    username: str
+
+    password: str
+
+
+class Login(BaseModel):
+
+    username: str
+
+    password: str
