@@ -1,18 +1,30 @@
+// ================================
+// Session
+// ================================
+
 const sessionId = crypto.randomUUID();
+
 console.log("Tracker Loaded");
-function track(event,target,value=null){
-    
-    fetch("/event",{
 
-        method:"POST",
+const API_URL = "/event";
 
-        headers:{
-            "Content-Type":"application/json"
+// ================================
+// Send Event
+// ================================
+
+function track(event, target, value = null) {
+
+    fetch(API_URL, {
+
+        method: "POST",
+
+        headers: {
+            "Content-Type": "application/json"
         },
 
-        body:JSON.stringify({
+        body: JSON.stringify({
 
-            session_id:sessionId,
+            session_id: sessionId,
 
             event,
 
@@ -20,90 +32,18 @@ function track(event,target,value=null){
 
             value,
 
-            timestamp:Date.now()
+            timestamp: Date.now()
 
         })
 
-    });
+    }).catch(err => console.error(err));
 
 }
-document.querySelectorAll("button").forEach(button => {
 
-    button.addEventListener("click", () => {
+// ================================
+// Page Load
+// ================================
 
-        track(
-            "button_click",
-            button.innerText
-        );
-
-    });
-
-});
-document.querySelectorAll("a").forEach(link => {
-
-    link.addEventListener("click", () => {
-
-        track(
-            "link_click",
-            link.innerText
-        );
-
-    });
-
-});
-let lastScroll = 0;
-
-window.addEventListener("scroll", () => {
-
-    const current = window.scrollY;
-
-    if (Math.abs(current - lastScroll) > 100) {
-
-        track(
-            "scroll",
-            "page",
-            current
-        );
-
-        lastScroll = current;
-    }
-
-});
-
-const startTime = Date.now();
-
-window.addEventListener("beforeunload", () => {
-
-    const timeSpent = Date.now() - startTime;
-
-    track(
-        "time_spent",
-        "website",
-        timeSpent
-    );
-
-});
-
-let mouseTimer;
-
-document.addEventListener("mousemove", (e) => {
-
-    clearTimeout(mouseTimer);
-
-    mouseTimer = setTimeout(() => {
-
-        track(
-            "mouse_move",
-            "page",
-            {
-                x: e.clientX,
-                y: e.clientY
-            }
-        );
-
-    }, 500);
-
-});
 window.addEventListener("load", () => {
 
     track(
@@ -113,38 +53,228 @@ window.addEventListener("load", () => {
 
 });
 
-const observer = new IntersectionObserver((entries) => {
+// ================================
+// Click Tracking
+// ================================
 
-    entries.forEach(entry => {
+document.addEventListener("click", (e) => {
 
-        if (entry.isIntersecting) {
+    const element = e.target.closest("button, a");
+
+    if (!element) return;
+
+    const target =
+
+        element.dataset.track ||
+
+        element.id ||
+
+        element.innerText.trim() ||
+
+        "unknown";
+
+    track(
+        "click",
+        target
+    );
+
+});
+
+// ================================
+// Scroll Depth
+// ================================
+
+const milestones = [25, 50, 75, 100];
+
+const reached = new Set();
+
+window.addEventListener("scroll", () => {
+
+    const scrollDepth =
+
+        ((window.scrollY + window.innerHeight) /
+
+            document.documentElement.scrollHeight) * 100;
+
+    milestones.forEach(mark => {
+
+        if (
+
+            scrollDepth >= mark &&
+
+            !reached.has(mark)
+
+        ) {
+
+            reached.add(mark);
 
             track(
-                "section_view",
-                entry.target.id
+                "scroll_depth",
+                `${mark}%`
             );
 
         }
 
     });
 
-}, {
-    threshold: 0.5
 });
+
+// ================================
+// Section Tracking
+// ================================
+
+const viewedSections = new Set();
+
+const observer = new IntersectionObserver(
+
+    entries => {
+
+        entries.forEach(entry => {
+
+            if (
+
+                entry.isIntersecting &&
+
+                entry.target.id &&
+
+                !viewedSections.has(entry.target.id)
+
+            ) {
+
+                viewedSections.add(entry.target.id);
+
+                track(
+                    "section_view",
+                    entry.target.id
+                );
+
+            }
+
+        });
+
+    },
+
+    {
+        threshold: 0.5
+    }
+
+);
 
 document.querySelectorAll("section").forEach(section => {
-    observer.observe(section);
+
+    if (section.id) {
+
+        observer.observe(section);
+
+    }
+
 });
 
-document.addEventListener("click", (e) => {
+// ================================
+// Mouse Tracking
+// ================================
 
-    const target = e.target.closest("[data-track]");
+let lastMouse = 0;
 
-    if (!target) return;
+document.addEventListener("mousemove", e => {
+
+    const now = Date.now();
+
+    if (now - lastMouse < 1000) return;
+
+    lastMouse = now;
 
     track(
-        "click",
-        target.dataset.track
+        "mouse_move",
+        "page",
+        {
+
+            x: e.clientX,
+
+            y: e.clientY
+
+        }
     );
+
+});
+
+// ================================
+// Time Spent
+// ================================
+
+const pageStart = Date.now();
+
+document.addEventListener("visibilitychange", () => {
+
+    if (document.visibilityState === "hidden") {
+
+        track(
+
+            "time_spent",
+
+            "website",
+
+            Date.now() - pageStart
+
+        );
+
+    }
+
+});
+
+// ================================
+// Rage Click Detection
+// ================================
+
+let lastClickTime = 0;
+
+let lastTarget = "";
+
+let clickCount = 0;
+
+document.addEventListener("click", e => {
+
+    const element = e.target.closest("button, a");
+
+    if (!element) return;
+
+    const target =
+
+        element.dataset.track ||
+
+        element.innerText.trim();
+
+    const now = Date.now();
+
+    if (
+
+        target === lastTarget &&
+
+        now - lastClickTime < 600
+
+    ) {
+
+        clickCount++;
+
+    } else {
+
+        clickCount = 1;
+
+    }
+
+    if (clickCount >= 3) {
+
+        track(
+            "rage_click",
+            target
+        );
+
+        clickCount = 0;
+
+    }
+
+    lastTarget = target;
+
+    lastClickTime = now;
 
 });
